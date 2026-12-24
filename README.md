@@ -15,7 +15,7 @@ This is an early release. Please report books that look wrong.
 
 You need a Mac with Apple silicon. It is tested on macOS 27 only; older versions may work.
 
-1. Download the zip from [Releases](../../releases) and open it. (Version 0.1 still has the app's first name, Rectoverso.)
+1. Download `Bookstacker.zip` from [Releases](../../releases) and open it.
 2. Move Bookstacker to your Applications folder.
 3. Open it, then drop a book on the window or press ⌘O.
 

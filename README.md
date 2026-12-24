@@ -1,12 +1,12 @@
-# Rectoverso
+# Bookstacker
 
 A very small, very fast ebook reader for the Mac. Open a book and read it.
 
-![Two pages of Moby-Dick in Rectoverso](docs/screenshot.jpg)
+![Two pages of Moby-Dick in Bookstacker](docs/screenshot.jpg)
 
 - **Fast.** The first page appears in about 0.15 seconds.
 - **Small.** About 1 MB. Native AppKit and Core Text, written in Rust, with no web view.
-- **Private.** No account and no tracking. The app itself makes no network connections. A web link in a book opens in your browser.
+- **Private.** No account and no tracking ([privacy policy](PRIVACY.md)). The app itself makes no network connections. A web link in a book opens in your browser.
 - **Pleasant.** Justified, hyphenated text, two-page spreads, light and dark themes, and a page flip that never slows you down.
 
 This is an early release. Please report books that look wrong.
@@ -15,11 +15,11 @@ This is an early release. Please report books that look wrong.
 
 You need a Mac with Apple silicon. It is tested on macOS 27 only; older versions may work.
 
-1. Download `Rectoverso.zip` from [Releases](../../releases) and open it.
-2. Move Rectoverso to your Applications folder.
+1. Download the zip from [Releases](../../releases) and open it. (Version 0.1 still has the app's first name, Rectoverso.)
+2. Move Bookstacker to your Applications folder.
 3. Open it, then drop a book on the window or press ⌘O.
 
-Rectoverso does not become your default reader. To make it the default, select a book in Finder, press ⌘I, and change "Open with".
+Bookstacker does not become your default reader. To make it the default, select a book in Finder, press ⌘I, and change "Open with".
 
 ## Formats
 
@@ -30,7 +30,7 @@ Rectoverso does not become your default reader. To make it the default, select a
 | Experimental, not yet tested | AZW3, CBR |
 | Not supported | Books with DRM, Kindle KFX, DjVu |
 
-Rectoverso uses its own fonts and layout, so books with elaborate publisher designs look plainer than in Apple Books. You cannot yet select text, highlight, or zoom and search in PDFs.
+Bookstacker uses its own fonts and layout, so books with elaborate publisher designs look plainer than in Apple Books. You cannot yet select text, highlight, or zoom and search in PDFs.
 
 ## Keys
 
@@ -47,6 +47,10 @@ Rectoverso uses its own fonts and layout, so books with elaborate publisher desi
 
 Fonts, line spacing, themes and page turn effects are in the View menu.
 
+## iPhone and iPad
+
+An app built on the same engine is in [ios](ios), and is on its way to the App Store. To build it for the simulator, install the tools named in `ios/build.sh` and run it.
+
 ## Build
 
 Install [Rust](https://rustup.rs) and the Xcode command line tools, then:
@@ -55,7 +59,7 @@ Install [Rust](https://rustup.rs) and the Xcode command line tools, then:
 scripts/bundle.sh
 ```
 
-This makes `target/Rectoverso.app`. Run the tests with `cargo test`.
+This makes `target/Bookstacker.app`. Run the tests with `cargo test`.
 
 ## License
 

@@ -227,11 +227,13 @@ fn md(t: &str) -> String {
     out
 }
 
+#[cfg(target_os = "macos")]
 /// A private folder, deleted with its contents when the book closes.
 struct Temp(PathBuf);
+#[cfg(target_os = "macos")]
 impl Temp {
     fn new() -> Result<Temp, String> {
-        let dir = std::env::temp_dir().join(format!("rectoverso-{}-{:x}", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos())));
+        let dir = std::env::temp_dir().join(format!("bookstacker-{}-{:x}", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos())));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(Temp(dir))
     }
@@ -247,10 +249,12 @@ impl Temp {
         files
     }
 }
+#[cfg(target_os = "macos")]
 impl Drop for Temp { fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); } }
 
 /// Damaged files can send system converters into endless loops, and hostile archives can fill the disk.
 /// So they run in their own process, which is stopped at a time or size limit.
+#[cfg(target_os = "macos")]
 fn helper(cmd: &mut std::process::Command, tmp: &Temp, secs: u64) -> Result<(), String> {
     use std::process::Stdio;
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
@@ -269,7 +273,16 @@ fn helper(cmd: &mut std::process::Command, tmp: &Temp, secs: u64) -> Result<(), 
     Ok(())
 }
 
+/// iOS apps cannot start other programs, and it has no reader for most of these.
+#[cfg(target_os = "ios")]
+fn mac_only<T>() -> Result<T, String> { Err("Bookstacker on iPhone and iPad cannot open this kind of file. The Mac version can.".into()) }
+#[cfg(target_os = "ios")]
+pub fn rich_text(_: &Path) -> Result<Book, String> { mac_only() }
+#[cfg(target_os = "ios")]
+pub fn comic_archive(_: &Path) -> Result<Book, String> { mac_only() }
+
 /// RTF, DOC, DOCX and ODT: macOS already reads these, so ask it for HTML.
+#[cfg(target_os = "macos")]
 pub fn rich_text(path: &Path) -> Result<Book, String> {
     let tmp = Temp::new()?;
     let out = tmp.0.join("out.html");
@@ -297,6 +310,7 @@ pub fn comic_zip(z: crate::zip::Zip) -> Result<Book, String> {
 }
 
 /// CBR, CB7 and CBT: unpack with the bsdtar that ships with macOS.
+#[cfg(target_os = "macos")]
 pub fn comic_archive(path: &Path) -> Result<Book, String> {
     let tmp = Temp::new()?;
     helper(std::process::Command::new("/usr/bin/bsdtar").arg("-xf").arg(path).arg("-C").arg(&tmp.0), &tmp, 120)?;

@@ -101,3 +101,16 @@ pub fn natural_key(s: &str) -> Vec<(u64, String)> {
     if !num.is_empty() { out.push((num.parse().unwrap_or(u64::MAX), String::new())) }
     out
 }
+
+/// SVG text that can stand on its own.
+pub fn svg_source(d: &[u8]) -> String {
+    // Inline SVG inherits its namespaces from the page; a standalone one must declare them.
+    let mut s = String::from_utf8_lossy(d).into_owned();
+    if !s.contains("xmlns=\"http://www.w3.org/2000/svg\"") && !s.contains("xmlns:svg") {
+        if let Some(i) = s.find("<svg") { s.insert_str(i + 4, " xmlns=\"http://www.w3.org/2000/svg\"") }
+    }
+    if s.contains("xlink:") && !s.contains("xmlns:xlink") {
+        if let Some(i) = s.find("<svg") { s.insert_str(i + 4, " xmlns:xlink=\"http://www.w3.org/1999/xlink\"") }
+    }
+    s
+}

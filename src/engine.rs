@@ -43,7 +43,7 @@ fn is_svg(d: &[u8]) -> bool {
 }
 
 fn image_dims(d: &[u8]) -> Option<(f64, f64)> {
-    if is_svg(d) { return crate::mac::svg_size(d) }
+    if is_svg(d) { return crate::native::svg_size(d) }
     unsafe {
         let s = CGImageSource::with_data(&CFData::from_bytes(d), None)?;
         let p = s.properties_at_index(0, None)?;
@@ -55,7 +55,7 @@ fn image_dims(d: &[u8]) -> Option<(f64, f64)> {
 
 /// Decodes at the size it will be shown, which is much cheaper than full size for scans and photos.
 fn decode_image(d: &[u8], px: f64) -> Option<Pic> {
-    if is_svg(d) { return crate::mac::svg_image(d, px) }
+    if is_svg(d) { return crate::native::svg_image(d, px) }
     unsafe {
         let s = CGImageSource::with_data(&CFData::from_bytes(d), None)?;
         let yes = CFBoolean::new(true);
@@ -63,6 +63,31 @@ fn decode_image(d: &[u8], px: f64) -> Option<Pic> {
         let o = cf_dict(&[(kCGImageSourceCreateThumbnailFromImageAlways, yes), (kCGImageSourceCreateThumbnailWithTransform, yes), (kCGImageSourceThumbnailMaxPixelSize, &max)]);
         s.thumbnail_at_index(0, Some(o.as_opaque())).or_else(|| s.image_at_index(0, None))
     }
+}
+
+/// The cover: the first picture near the start of the book, or its first page.
+pub fn cover(book: &Arc<Book>, px: f64) -> Option<Pic> {
+    match &book.content {
+        Content::Reflow(_) => {
+            let get = |sec, src: &str| decode_image(&book.resource(sec, src)?, px).filter(|p| CGImage::width(Some(p)) > 60 && CGImage::height(Some(p)) > 60);
+            // Without a named cover, the first picture near the front is usually it.
+            book.cover.as_ref().and_then(|c| get(0, c)).or_else(|| (0..book.weights.len().min(3)).find_map(|sec| get(sec, &book.doc(sec).images.first()?.src)))
+        }
+        Content::Images(f) => decode_image(&f(0)?, px),
+        Content::Pdf(p) => {
+            let (w, h) = p.lock().unwrap().size(0);
+            let k = px / w.max(h);
+            let c = canvas((w * k).round() as usize, (h * k).round() as usize)?;
+            p.lock().unwrap().draw(0, &c, rect(0.0, 0.0, (w * k).round(), (h * k).round()));
+            CGBitmapContextCreateImage(Some(&c))
+        }
+    }
+}
+
+/// A 32-bit little-endian bitmap, alpha ignored: the display's native layout.
+fn canvas(w: usize, h: usize) -> Option<CFRetained<CGContext>> {
+    let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
+    unsafe { CGBitmapContextCreate(null_mut(), w, h, 8, 0, space.as_deref(), 6 | (2 << 12)).map(|c| CFRetained::from_raw(c)) }
 }
 
 impl Engine {
@@ -192,7 +217,7 @@ impl Engine {
     pub fn link_at(&self, l: Loc, x: f64, y: f64) -> Option<String> {
         if self.book.fixed() { return None }
         let laid = self.laid(l.sec);
-        let (x, y) = (x - self.cfg.left(), y - Cfg::TOP);
+        let (x, y) = (x - self.cfg.left(), y - self.cfg.top);
         for &(ry, r) in &laid.pages.get(l.page)?.rows {
             let row = &laid.rows[r as usize];
             if y < ry - 3.0 || y > ry + row.h + 3.0 { continue }
@@ -219,6 +244,22 @@ impl Engine {
         None
     }
 
+    /// The words on a page, for screen readers.
+    #[cfg(target_os = "ios")]
+    pub fn page_text(&self, l: Loc) -> String {
+        if self.book.fixed() { return String::new() }
+        let laid = self.laid(l.sec);
+        let (from, to) = (self.off(l), laid.pages.get(l.page + 1).map_or(u32::MAX, |p| p.off));
+        let mut out = String::new();
+        laid.doc.each_text(&mut |b| {
+            if b.off >= to || b.off + b.len <= from { return }
+            let t: Vec<u16> = b.text.encode_utf16().collect();
+            let (s, e) = (from.saturating_sub(b.off) as usize, ((to - b.off) as usize).min(t.len()));
+            if s < e { out.push_str(&String::from_utf16_lossy(&t[s..e]).replace(['\u{FFFC}', '\u{AD}'], "")); out.push('\n') }
+        });
+        out
+    }
+
     pub fn shot(&self, l: Loc, side: Side, hit: Option<Hit>) -> Option<Pic> {
         let hit = hit.filter(|h| h.sec == l.sec);
         if hit.is_none() {
@@ -236,10 +277,7 @@ impl Engine {
 
     fn draw(&self, l: Loc, side: Side, hit: Option<Hit>) -> Option<Pic> {
         let Cfg { w, h, scale, theme, .. } = self.cfg;
-        let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
-        // Little-endian 32-bit, alpha ignored: the display's native layout.
-        let c = unsafe { CGBitmapContextCreate(null_mut(), (w * scale).round() as usize, (h * scale).round() as usize, 8, 0, space.as_deref(), 6 | (2 << 12)) }?;
-        let c = unsafe { CFRetained::from_raw(c) };
+        let c = canvas((w * scale).round() as usize, (h * scale).round() as usize)?;
         let cx = Some(&*c);
         CGContext::scale_ctm(cx, scale, scale);
         fill(cx, theme.bg, 1.0);
@@ -250,9 +288,9 @@ impl Engine {
     }
 
     fn draw_fixed(&self, c: &CGContext, l: Loc, side: Side) {
-        let Cfg { w, h, scale, .. } = self.cfg;
-        // Leave room for the title bar and the page number.
-        let (top, bottom, m) = (30.0, 26.0, if side == Side::Single { 8.0 } else { 0.0 });
+        let Cfg { w, h, scale, top, bottom, .. } = self.cfg;
+        // Pictures may come closer to the title bar and the page number than text does.
+        let (top, bottom, m) = (top - 14.0, bottom - 20.0, if side == Side::Single { 8.0 } else { 0.0 });
         let place = |iw: f64, ih: f64| {
             let s = ((w - m * 2.0) / iw).min((h - top - bottom) / ih);
             let (dw, dh) = ((iw * s).round(), (ih * s).round());
@@ -273,7 +311,7 @@ impl Engine {
             }
             _ => {}
         }
-        if side != Side::Right { self.footer(c, l, &format!("{} of {}", l.sec + 1, self.book.weights.len()), 0.5, 9.0) }
+        if side != Side::Right { self.footer(c, l, &format!("{} of {}", l.sec + 1, self.book.weights.len()), 0.5, self.cfg.bottom - 37.0) }
     }
 
     fn footer(&self, c: &CGContext, _l: Loc, s: &str, flush: f64, y: f64) {
@@ -297,7 +335,7 @@ impl Engine {
         let cfg = &self.cfg;
         let Theme { dim, dark, .. } = cfg.theme;
         let cx = Some(c);
-        let (left, top) = (cfg.left(), cfg.h - Cfg::TOP);
+        let (left, top) = (cfg.left(), cfg.h - cfg.top);
         for &(ry, r) in &page.rows {
             for it in &laid.rows[r as usize].items {
                 match it {
@@ -327,13 +365,16 @@ impl Engine {
         let pct = format!("{:.0}%", self.progress(l) * 100.0);
         let name = self.chapter(l).map(|i| self.book.toc[i].title.clone()).unwrap_or_default();
         let count = format!("{} of {}", l.page + 1, laid.pages.len());
+        let y = cfg.bottom - 28.0;
         match side {
-            Side::Left => { self.footer(c, l, &name, 0.0, 18.0) }
-            Side::Right => { self.footer(c, l, &format!("{count}   \u{00B7}   {pct}"), 1.0, 18.0) }
+            Side::Left => { self.footer(c, l, &name, 0.0, y) }
+            Side::Right => { self.footer(c, l, &format!("{count}   \u{00B7}   {pct}"), 1.0, y) }
             Side::Single => {
-                let name: String = if name.chars().count() > 48 { name.chars().take(46).chain("\u{2026}".chars()).collect() } else { name };
-                self.footer(c, l, &name, 0.0, 18.0);
-                self.footer(c, l, &format!("{count}   \u{00B7}   {pct}"), 1.0, 18.0)
+                // Leave space for the page count on a narrow page.
+                let room = (((cfg.col() - 110.0) / 5.8) as usize).clamp(4, 48);
+                let name: String = if name.chars().count() > room { name.chars().take(room - 2).chain("\u{2026}".chars()).collect() } else { name };
+                self.footer(c, l, &name, 0.0, y);
+                self.footer(c, l, &format!("{count}   \u{00B7}   {pct}"), 1.0, y)
             }
         }
     }

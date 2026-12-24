@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes target/Rectoverso.zip, signed and notarized so that it opens on any Mac.
+# Makes target/Bookstacker.zip, signed and notarized so that it opens on any Mac.
 # Needs a "Developer ID Application" certificate in the keychain, and notary credentials saved once with:
 #   xcrun notarytool store-credentials rectoverso
 set -euo pipefail
@@ -9,7 +9,7 @@ id=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ 
 xcrun notarytool history --keychain-profile rectoverso >/dev/null 2>&1 || { echo "No notary credentials. Run: xcrun notarytool store-credentials rectoverso" >&2; exit 1; }
 cargo test --locked
 SIGN_ID=$id scripts/bundle.sh release
-app=target/Rectoverso.app zip=target/Rectoverso.zip
+app=target/Bookstacker.app zip=target/Bookstacker.zip
 rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
 xcrun notarytool submit "$zip" --keychain-profile rectoverso --wait

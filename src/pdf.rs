@@ -43,7 +43,7 @@ pub fn open(path: &Path) -> Result<Book, String> {
     let d = Some(&*doc);
     if CGPDFDocument::is_encrypted(d) && !CGPDFDocument::is_unlocked(d)
         && !unsafe { CGPDFDocument::unlock_with_password(d, std::ptr::NonNull::from(c"").cast()) } {
-        return Err("This PDF needs a password. Open it in Preview.".into())
+        return Err(if cfg!(target_os = "ios") { "This PDF needs a password, so Bookstacker cannot open it." } else { "This PDF needs a password. Open it in Preview." }.into())
     }
     let n = CGPDFDocument::number_of_pages(d);
     let mut toc = vec![];

@@ -1,4 +1,4 @@
-//! `rectoverso --test fuzz <list> <seconds> [seed]`, `rectoverso --test parse|layout <list>` and `rectoverso --test shot <book> <out.png> [progress] [w h]`: checks without a window.
+//! `bookstacker --test fuzz <list> <seconds> [seed]`, `bookstacker --test parse|layout <list>` and `bookstacker --test shot <book> <out.png> [progress] [w h]`: checks without a window.
 use crate::{book::Book, engine::*, layout::*};
 use std::{path::Path, sync::Arc, time::Instant};
 
@@ -6,7 +6,7 @@ pub const PAPER: Theme = Theme { bg: [0.985, 0.98, 0.965], fg: [0.11, 0.1, 0.09]
 
 pub fn run() {
     let a: Vec<String> = std::env::args().skip(1).filter(|a| a != "--test").collect();
-    let cfg = |w, h| Cfg { font: "Iowan Old Style".into(), size: 19.0, leading: 1.45, justify: true, theme: PAPER, w, h, scale: 2.0 };
+    let cfg = |w, h| Cfg { font: "Iowan Old Style".into(), size: 19.0, leading: 1.45, justify: true, theme: PAPER, w, h, scale: 2.0, top: Cfg::TOP, bottom: Cfg::BOTTOM };
     match &a[0][..] {
         "shot" => {
             let b = Arc::new(Book::open(Path::new(&a[1])).unwrap());
@@ -51,7 +51,7 @@ fn fuzz(list: &str, secs: u64, seed: u64) {
     static BEGAN: AtomicU64 = AtomicU64::new(0);
     static PANICS: Mutex<Vec<String>> = Mutex::new(vec![]);
     let start = Instant::now();
-    let dir = std::env::temp_dir().join(format!("rectoverso-fuzz-{seed}"));
+    let dir = std::env::temp_dir().join(format!("bookstacker-fuzz-{seed}"));
     std::fs::create_dir_all(&dir).unwrap();
     println!("cases in {}", dir.display());
     std::panic::set_hook(Box::new(|i| PANICS.lock().unwrap().push(i.to_string().replace('\n', " "))));
@@ -92,7 +92,7 @@ fn fuzz(list: &str, secs: u64, seed: u64) {
         let run = || {
             let Ok(b) = Book::open(&p) else { return false };
             let b = Arc::new(b);
-            let cfg = Cfg { font: "Iowan Old Style".into(), size: 19.0, leading: 1.45, justify: true, theme: PAPER, w: 500.0, h: 700.0, scale: 1.0 };
+            let cfg = Cfg { font: "Iowan Old Style".into(), size: 19.0, leading: 1.45, justify: true, theme: PAPER, w: 500.0, h: 700.0, scale: 1.0, top: Cfg::TOP, bottom: Cfg::BOTTOM };
             let e = Engine::new(b.clone(), cfg);
             for f in [0.0, 0.5, 1.0] {
                 let Some(l) = e.at_progress(f) else { continue };

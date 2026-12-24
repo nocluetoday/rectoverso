@@ -34,12 +34,14 @@ pub struct Book {
     pub title: String, pub author: String, pub lang: String, pub rtl: bool,
     /// Relative length of each section, for whole-book progress.
     pub weights: Vec<usize>,
+    /// The picture the book names as its cover, as `resource` takes it.
+    pub cover: Option<String>,
     pub toc: Vec<Toc>, pub content: Content, sheets: Mutex<HashMap<String, Arc<Sheet>>>,
 }
 
 impl Book {
     pub fn new(content: Content, weights: Vec<usize>) -> Book {
-        Book { title: String::new(), author: String::new(), lang: "en".into(), rtl: false, weights, toc: vec![], content, sheets: Default::default() }
+        Book { title: String::new(), author: String::new(), lang: "en".into(), rtl: false, cover: None, weights, toc: vec![], content, sheets: Default::default() }
     }
     pub fn fixed(&self) -> bool { !matches!(self.content, Content::Reflow(_)) }
 
@@ -133,7 +135,7 @@ fn open_inner(path: &Path) -> Result<Book, String> {
         return Ok(other::html(path, text::decode(d)));
     }
     if d[..d.len().min(4096)].contains(&0) && !starts(b"\xFF\xFE") && !starts(b"\xFE\xFF") {
-        return Err("This file is not a book format that Rectoverso understands.".into())
+        return Err("This file is not a book format that Bookstacker understands.".into())
     }
     Ok(other::plain(text::decode(d), matches!(&ext[..], "md" | "markdown")))
 }

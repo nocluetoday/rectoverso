@@ -1,7 +1,7 @@
 //! The window: input, page-turn animation, menus.
 use crate::book::{Book, Frag, Toc};
 use crate::engine::{Engine, Hit, Loc, Pic, Side};
-use crate::layout::{Cfg, Theme};
+use crate::layout::{Cfg, theme};
 use crate::state::{State, Turn};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
@@ -21,16 +21,6 @@ const FONTS: &[&str] = &["Iowan Old Style", "Charter", "Georgia", "Palatino", "B
 const THEMES: &[&str] = &["Match System", "Paper", "White", "Sepia", "Dark"];
 const LEADINGS: &[(&str, f64)] = &[("Tight", 1.3), ("Normal", 1.45), ("Loose", 1.65)];
 const TURNS: &[&str] = &["Flip", "Slide", "None"];
-
-fn theme(i: usize, system_dark: bool) -> Theme {
-    match i {
-        2 => Theme { bg: [1.0; 3], fg: [0.07; 3], dim: [0.55; 3], link: [0.1, 0.35, 0.7], dark: false },
-        3 => Theme { bg: [0.957, 0.922, 0.847], fg: [0.24, 0.18, 0.12], dim: [0.57, 0.49, 0.39], link: [0.5, 0.27, 0.1], dark: false },
-        4 => Theme { bg: [0.095, 0.095, 0.105], fg: [0.8, 0.79, 0.77], dim: [0.45, 0.45, 0.46], link: [0.52, 0.69, 0.9], dark: true },
-        0 if system_dark => theme(4, true),
-        _ => Theme { bg: [0.985, 0.98, 0.965], fg: [0.11, 0.1, 0.09], dim: [0.55, 0.53, 0.5], link: [0.16, 0.36, 0.6], dark: false },
-    }
-}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Asking { Find, Position }
@@ -53,7 +43,7 @@ pub struct Ivars {
 define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RectoversoView"]
+    #[name = "BookstackerView"]
     #[ivars = Ivars]
     pub struct View;
 
@@ -108,39 +98,39 @@ define_class!(
         }
 
         // Menu actions.
-        #[unsafe(method(rectoversoOpen:))] fn a_open(&self, _: Option<&AnyObject>) { self.choose() }
-        #[unsafe(method(rectoversoRecent:))]
+        #[unsafe(method(bookstackerOpen:))] fn a_open(&self, _: Option<&AnyObject>) { self.choose() }
+        #[unsafe(method(bookstackerRecent:))]
         fn a_recent(&self, i: &NSMenuItem) {
             let p = self.ivars().app.borrow().st.places.get(i.tag() as usize).map(|p| p.path.clone());
             if let Some(p) = p { self.open(Path::new(&p)) }
         }
-        #[unsafe(method(rectoversoContents:))] fn a_contents(&self, _: Option<&AnyObject>) { self.show_contents() }
-        #[unsafe(method(rectoversoGo:))]
+        #[unsafe(method(bookstackerContents:))] fn a_contents(&self, _: Option<&AnyObject>) { self.show_contents() }
+        #[unsafe(method(bookstackerGo:))]
         fn a_go(&self, i: &NSMenuItem) {
             let t = self.ivars().app.borrow().toc.get(i.tag() as usize).cloned();
             if let Some(t) = t { self.hide_field(); self.follow(t.sec, &t.frag) }
         }
-        #[unsafe(method(rectoversoNext:))] fn a_next(&self, _: Option<&AnyObject>) { self.turn(true, false) }
-        #[unsafe(method(rectoversoPrevious:))] fn a_prev(&self, _: Option<&AnyObject>) { self.turn(false, false) }
-        #[unsafe(method(rectoversoNextChapter:))] fn a_nextc(&self, _: Option<&AnyObject>) { self.chapter(true) }
-        #[unsafe(method(rectoversoPreviousChapter:))] fn a_prevc(&self, _: Option<&AnyObject>) { self.chapter(false) }
-        #[unsafe(method(rectoversoBack:))]
+        #[unsafe(method(bookstackerNext:))] fn a_next(&self, _: Option<&AnyObject>) { self.turn(true, false) }
+        #[unsafe(method(bookstackerPrevious:))] fn a_prev(&self, _: Option<&AnyObject>) { self.turn(false, false) }
+        #[unsafe(method(bookstackerNextChapter:))] fn a_nextc(&self, _: Option<&AnyObject>) { self.chapter(true) }
+        #[unsafe(method(bookstackerPreviousChapter:))] fn a_prevc(&self, _: Option<&AnyObject>) { self.chapter(false) }
+        #[unsafe(method(bookstackerBack:))]
         fn a_back(&self, _: Option<&AnyObject>) { let b = self.ivars().app.borrow_mut().back.pop(); if let Some((s, o)) = b { self.go(s, o) } }
-        #[unsafe(method(rectoversoFind:))] fn a_find(&self, _: Option<&AnyObject>) { self.ask(Asking::Find) }
-        #[unsafe(method(rectoversoPosition:))] fn a_position(&self, _: Option<&AnyObject>) { self.ask(Asking::Position) }
-        #[unsafe(method(rectoversoFindNext:))] fn a_fnext(&self, _: Option<&AnyObject>) { self.find(true) }
-        #[unsafe(method(rectoversoFindPrevious:))] fn a_fprev(&self, _: Option<&AnyObject>) { self.find(false) }
-        #[unsafe(method(rectoversoField:))] fn a_field(&self, _: Option<&AnyObject>) { self.answered() }
-        #[unsafe(method(rectoversoBigger:))] fn a_big(&self, _: Option<&AnyObject>) { self.set(|s| s.size = (s.size + 1.0).min(48.0)) }
-        #[unsafe(method(rectoversoSmaller:))] fn a_small(&self, _: Option<&AnyObject>) { self.set(|s| s.size = (s.size - 1.0).max(10.0)) }
-        #[unsafe(method(rectoversoActual:))] fn a_actual(&self, _: Option<&AnyObject>) { self.set(|s| s.size = 19.0) }
-        #[unsafe(method(rectoversoFont:))] fn a_font(&self, i: &NSMenuItem) { let t = i.tag() as usize; self.set(|s| s.font = FONTS[t].into()) }
-        #[unsafe(method(rectoversoLeading:))] fn a_leading(&self, i: &NSMenuItem) { let t = i.tag() as usize; self.set(|s| s.leading = LEADINGS[t].1) }
-        #[unsafe(method(rectoversoTheme:))] fn a_theme(&self, i: &NSMenuItem) { let t = i.tag() as usize; self.set(|s| s.theme = t) }
-        #[unsafe(method(rectoversoTurn:))]
+        #[unsafe(method(bookstackerFind:))] fn a_find(&self, _: Option<&AnyObject>) { self.ask(Asking::Find) }
+        #[unsafe(method(bookstackerPosition:))] fn a_position(&self, _: Option<&AnyObject>) { self.ask(Asking::Position) }
+        #[unsafe(method(bookstackerFindNext:))] fn a_fnext(&self, _: Option<&AnyObject>) { self.find(true) }
+        #[unsafe(method(bookstackerFindPrevious:))] fn a_fprev(&self, _: Option<&AnyObject>) { self.find(false) }
+        #[unsafe(method(bookstackerField:))] fn a_field(&self, _: Option<&AnyObject>) { self.answered() }
+        #[unsafe(method(bookstackerBigger:))] fn a_big(&self, _: Option<&AnyObject>) { self.set(|s| s.size = (s.size + 1.0).min(48.0)) }
+        #[unsafe(method(bookstackerSmaller:))] fn a_small(&self, _: Option<&AnyObject>) { self.set(|s| s.size = (s.size - 1.0).max(10.0)) }
+        #[unsafe(method(bookstackerActual:))] fn a_actual(&self, _: Option<&AnyObject>) { self.set(|s| s.size = 19.0) }
+        #[unsafe(method(bookstackerFont:))] fn a_font(&self, i: &NSMenuItem) { let t = i.tag() as usize; self.set(|s| s.font = FONTS[t].into()) }
+        #[unsafe(method(bookstackerLeading:))] fn a_leading(&self, i: &NSMenuItem) { let t = i.tag() as usize; self.set(|s| s.leading = LEADINGS[t].1) }
+        #[unsafe(method(bookstackerTheme:))] fn a_theme(&self, i: &NSMenuItem) { let t = i.tag() as usize; self.set(|s| s.theme = t) }
+        #[unsafe(method(bookstackerTurn:))]
         fn a_turn(&self, i: &NSMenuItem) { let t = [Turn::Flip, Turn::Slide, Turn::None][i.tag() as usize]; self.set(|s| s.turn = t) }
-        #[unsafe(method(rectoversoSpread:))] fn a_spread(&self, _: Option<&AnyObject>) { self.set(|s| s.spread = !s.spread) }
-        #[unsafe(method(rectoversoJustify:))] fn a_justify(&self, _: Option<&AnyObject>) { self.set(|s| s.justify = !s.justify) }
+        #[unsafe(method(bookstackerSpread:))] fn a_spread(&self, _: Option<&AnyObject>) { self.set(|s| s.spread = !s.spread) }
+        #[unsafe(method(bookstackerJustify:))] fn a_justify(&self, _: Option<&AnyObject>) { self.set(|s| s.justify = !s.justify) }
 
         #[unsafe(method(validateMenuItem:))]
         fn validate(&self, i: &NSMenuItem) -> bool { self.allowed(i) }
@@ -211,7 +201,7 @@ impl View {
         v.addSubview(&iv.field);
         unsafe {
             iv.field.setTarget(Some(&v));
-            iv.field.setAction(Some(sel!(rectoversoField:)));
+            iv.field.setAction(Some(sel!(bookstackerField:)));
             iv.field.setDelegate(Some(ProtocolObject::from_ref(&*v)));
             v.registerForDraggedTypes(&NSArray::from_slice(&[NSPasteboardTypeFileURL]));
         }
@@ -224,16 +214,16 @@ impl View {
         let (t, on) = (i.tag() as usize, |b: bool| i.setState(if b { 1 } else { 0 }));
         let open = a.eng.is_some();
         let Some(act) = i.action() else { return true };
-        if act == sel!(rectoversoFont:) { on(a.st.font == FONTS[t]) }
-        else if act == sel!(rectoversoLeading:) { on(a.st.leading == LEADINGS[t].1) }
-        else if act == sel!(rectoversoTheme:) { on(a.st.theme == t) }
-        else if act == sel!(rectoversoTurn:) { on(a.st.turn as usize == t) }
-        else if act == sel!(rectoversoSpread:) { on(a.st.spread) }
-        else if act == sel!(rectoversoJustify:) { on(a.st.justify) }
-        else if act == sel!(rectoversoBack:) { return !a.back.is_empty() }
-        else if act == sel!(rectoversoFindNext:) || act == sel!(rectoversoFindPrevious:) { return open && !a.query.is_empty() }
-        else if act == sel!(rectoversoFind:) { return a.book.as_ref().is_some_and(|b| !b.fixed()) }
-        else if [sel!(rectoversoContents:), sel!(rectoversoNext:), sel!(rectoversoPrevious:), sel!(rectoversoNextChapter:), sel!(rectoversoPreviousChapter:), sel!(rectoversoPosition:)].contains(&act) { return open }
+        if act == sel!(bookstackerFont:) { on(a.st.font == FONTS[t]) }
+        else if act == sel!(bookstackerLeading:) { on(a.st.leading == LEADINGS[t].1) }
+        else if act == sel!(bookstackerTheme:) { on(a.st.theme == t) }
+        else if act == sel!(bookstackerTurn:) { on(a.st.turn as usize == t) }
+        else if act == sel!(bookstackerSpread:) { on(a.st.spread) }
+        else if act == sel!(bookstackerJustify:) { on(a.st.justify) }
+        else if act == sel!(bookstackerBack:) { return !a.back.is_empty() }
+        else if act == sel!(bookstackerFindNext:) || act == sel!(bookstackerFindPrevious:) { return open && !a.query.is_empty() }
+        else if act == sel!(bookstackerFind:) { return a.book.as_ref().is_some_and(|b| !b.fixed()) }
+        else if [sel!(bookstackerContents:), sel!(bookstackerNext:), sel!(bookstackerPrevious:), sel!(bookstackerNextChapter:), sel!(bookstackerPreviousChapter:), sel!(bookstackerPosition:)].contains(&act) { return open }
         true
     }
 
@@ -275,7 +265,7 @@ impl View {
         iv.field.setFrame(rect(s.width - 280.0, s.height - 66.0, 260.0, 28.0));
         iv.label.setFrame(rect(40.0, s.height / 2.0 - 60.0, (s.width - 80.0).max(10.0), 120.0));
         let Some(book) = a.book.clone() else { return };
-        let cfg = Cfg { font: a.st.font.clone(), size: a.st.size, leading: a.st.leading, justify: a.st.justify, theme: th, w: pw, h: s.height, scale: win.backingScaleFactor() };
+        let cfg = Cfg { font: a.st.font.clone(), size: a.st.size, leading: a.st.leading, justify: a.st.justify, theme: th, w: pw, h: s.height, scale: win.backingScaleFactor(), top: Cfg::TOP, bottom: Cfg::BOTTOM };
         if a.eng.as_ref().is_none_or(|e| e.cfg != cfg || !Arc::ptr_eq(&e.book, &book)) { a.eng = Some(Arc::new(Engine::new(book, cfg))) }
         let e = a.eng.clone().unwrap();
         let (sec, off) = a.anchor;
@@ -530,7 +520,7 @@ impl View {
             if a.eng.is_none() { return }
             for (i, t) in a.toc.iter().enumerate() {
                 let title: String = if t.title.chars().count() > 90 { t.title.chars().take(88).chain("\u{2026}".chars()).collect() } else { t.title.clone() };
-                let it = item(mtm, &title, Some(sel!(rectoversoGo:)), "", i);
+                let it = item(mtm, &title, Some(sel!(bookstackerGo:)), "", i);
                 it.setIndentationLevel(t.depth.min(6) as isize);
                 unsafe { it.setTarget(Some(self)) };
                 if Some(i) == here { it.setState(1); current = Some(it.clone()) }
@@ -684,7 +674,7 @@ impl View {
         let Some(m) = NSApplication::sharedApplication(mtm).mainMenu().and_then(|m| m.itemWithTag(7)).and_then(|i| i.submenu())
             .and_then(|m| m.itemWithTag(8)).and_then(|i| i.submenu()) else { return };
         m.removeAllItems();
-        for (i, p) in self.ivars().app.borrow().st.places.iter().take(15).enumerate() { m.addItem(&item(mtm, &p.title, Some(sel!(rectoversoRecent:)), "", i)) }
+        for (i, p) in self.ivars().app.borrow().st.places.iter().take(15).enumerate() { m.addItem(&item(mtm, &p.title, Some(sel!(bookstackerRecent:)), "", i)) }
     }
 }
 
@@ -723,16 +713,16 @@ fn menus(mtm: MainThreadMarker) -> Retained<NSMenu> {
     };
     let (cmd, opt, shift) = (NSEventModifierFlags::Command, NSEventModifierFlags::Option, NSEventModifierFlags::Shift);
 
-    let m = sub(&bar, "Rectoverso", 0);
-    add(&m, "About Rectoverso", sel!(orderFrontStandardAboutPanel:), "");
+    let m = sub(&bar, "Bookstacker", 0);
+    add(&m, "About Bookstacker", sel!(orderFrontStandardAboutPanel:), "");
     line(&m);
-    add(&m, "Hide Rectoverso", sel!(hide:), "h");
+    add(&m, "Hide Bookstacker", sel!(hide:), "h");
     add(&m, "Hide Others", sel!(hideOtherApplications:), "h").setKeyEquivalentModifierMask(cmd | opt);
     line(&m);
-    add(&m, "Quit Rectoverso", sel!(terminate:), "q");
+    add(&m, "Quit Bookstacker", sel!(terminate:), "q");
 
     let m = sub(&bar, "File", 7);
-    add(&m, "Open\u{2026}", sel!(rectoversoOpen:), "o");
+    add(&m, "Open\u{2026}", sel!(bookstackerOpen:), "o");
     sub(&m, "Open Recent", 8);
     line(&m);
     add(&m, "Close", sel!(performClose:), "w");
@@ -743,39 +733,39 @@ fn menus(mtm: MainThreadMarker) -> Retained<NSMenu> {
     add(&m, "Paste", sel!(paste:), "v");
     add(&m, "Select All", sel!(selectAll:), "a");
     line(&m);
-    add(&m, "Find\u{2026}", sel!(rectoversoFind:), "f");
-    add(&m, "Find Next", sel!(rectoversoFindNext:), "g");
-    add(&m, "Find Previous", sel!(rectoversoFindPrevious:), "g").setKeyEquivalentModifierMask(cmd | shift);
+    add(&m, "Find\u{2026}", sel!(bookstackerFind:), "f");
+    add(&m, "Find Next", sel!(bookstackerFindNext:), "g");
+    add(&m, "Find Previous", sel!(bookstackerFindPrevious:), "g").setKeyEquivalentModifierMask(cmd | shift);
 
     let m = sub(&bar, "View", 0);
-    add(&m, "Bigger Text", sel!(rectoversoBigger:), "+");
+    add(&m, "Bigger Text", sel!(bookstackerBigger:), "+");
     // The same key without Shift.
-    let i = add(&m, "Bigger Text", sel!(rectoversoBigger:), "=");
+    let i = add(&m, "Bigger Text", sel!(bookstackerBigger:), "=");
     i.setHidden(true);
     i.setAllowsKeyEquivalentWhenHidden(true);
-    add(&m, "Smaller Text", sel!(rectoversoSmaller:), "-");
-    add(&m, "Default Size", sel!(rectoversoActual:), "0");
+    add(&m, "Smaller Text", sel!(bookstackerSmaller:), "-");
+    add(&m, "Default Size", sel!(bookstackerActual:), "0");
     line(&m);
-    choice(&m, "Font", sel!(rectoversoFont:), &mut FONTS.iter().copied());
-    choice(&m, "Line Spacing", sel!(rectoversoLeading:), &mut LEADINGS.iter().map(|l| l.0));
-    choice(&m, "Theme", sel!(rectoversoTheme:), &mut THEMES.iter().copied());
-    choice(&m, "Page Turn", sel!(rectoversoTurn:), &mut TURNS.iter().copied());
+    choice(&m, "Font", sel!(bookstackerFont:), &mut FONTS.iter().copied());
+    choice(&m, "Line Spacing", sel!(bookstackerLeading:), &mut LEADINGS.iter().map(|l| l.0));
+    choice(&m, "Theme", sel!(bookstackerTheme:), &mut THEMES.iter().copied());
+    choice(&m, "Page Turn", sel!(bookstackerTurn:), &mut TURNS.iter().copied());
     line(&m);
-    add(&m, "Two Pages in Wide Windows", sel!(rectoversoSpread:), "2");
-    add(&m, "Justify Text", sel!(rectoversoJustify:), "j");
+    add(&m, "Two Pages in Wide Windows", sel!(bookstackerSpread:), "2");
+    add(&m, "Justify Text", sel!(bookstackerJustify:), "j");
     line(&m);
     add(&m, "Enter Full Screen", sel!(toggleFullScreen:), "f").setKeyEquivalentModifierMask(cmd | NSEventModifierFlags::Control);
 
     let m = sub(&bar, "Go", 0);
-    add(&m, "Contents\u{2026}", sel!(rectoversoContents:), "t");
-    add(&m, "Go to Position\u{2026}", sel!(rectoversoPosition:), "l");
+    add(&m, "Contents\u{2026}", sel!(bookstackerContents:), "t");
+    add(&m, "Go to Position\u{2026}", sel!(bookstackerPosition:), "l");
     line(&m);
-    add(&m, "Next Page", sel!(rectoversoNext:), "");
-    add(&m, "Previous Page", sel!(rectoversoPrevious:), "");
-    add(&m, "Next Chapter", sel!(rectoversoNextChapter:), "\u{F703}");
-    add(&m, "Previous Chapter", sel!(rectoversoPreviousChapter:), "\u{F702}");
+    add(&m, "Next Page", sel!(bookstackerNext:), "");
+    add(&m, "Previous Page", sel!(bookstackerPrevious:), "");
+    add(&m, "Next Chapter", sel!(bookstackerNextChapter:), "\u{F703}");
+    add(&m, "Previous Chapter", sel!(bookstackerPreviousChapter:), "\u{F702}");
     line(&m);
-    add(&m, "Back", sel!(rectoversoBack:), "[");
+    add(&m, "Back", sel!(bookstackerBack:), "[");
 
     let m = sub(&bar, "Window", 0);
     add(&m, "Minimize", sel!(performMiniaturize:), "m");
@@ -788,7 +778,7 @@ pub struct DelegateIvars { view: RefCell<Option<Retained<View>>>, asked: RefCell
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RectoversoDelegate"]
+    #[name = "BookstackerDelegate"]
     #[ivars = DelegateIvars]
     pub struct Delegate;
 
@@ -831,7 +821,7 @@ impl Delegate {
         let win = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), rect(0.0, 0.0, w, h), style, NSBackingStoreType::Buffered, false) };
         unsafe { win.setReleasedWhenClosed(false) };
         win.setTitlebarAppearsTransparent(true);
-        win.setTitle(&NSString::from_str("Rectoverso"));
+        win.setTitle(&NSString::from_str("Bookstacker"));
         win.setMinSize(NSSize::new(340.0, 360.0));
         win.setRestorable(false);
         win.setTabbingMode(NSWindowTabbingMode::Disallowed);
@@ -855,7 +845,7 @@ impl Delegate {
         app.activate();
         *self.ivars().view.borrow_mut() = Some(view);
         *self.ivars().window.borrow_mut() = Some(win);
-        if std::env::var_os("RECTOVERSO_BENCH").is_some() {
+        if std::env::var_os("BOOKSTACKER_BENCH").is_some() {
             CATransaction::flush();
             println!("{}", std::time::UNIX_EPOCH.elapsed().unwrap().as_micros());
             app.terminate(None);
@@ -863,9 +853,9 @@ impl Delegate {
     }
 }
 
-/// Prints elapsed time at launch milestones when RECTOVERSO_BENCH is set.
+/// Prints elapsed time at launch milestones when BOOKSTACKER_BENCH is set.
 fn mark(what: &str) {
-    if std::env::var_os("RECTOVERSO_BENCH").is_some() { eprintln!("{} {what}", std::time::UNIX_EPOCH.elapsed().unwrap().as_micros()) }
+    if std::env::var_os("BOOKSTACKER_BENCH").is_some() { eprintln!("{} {what}", std::time::UNIX_EPOCH.elapsed().unwrap().as_micros()) }
 }
 
 pub fn run() {

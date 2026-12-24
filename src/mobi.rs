@@ -319,7 +319,7 @@ pub fn open(map: Mmap) -> Result<Book, String> {
     let pdb = Pdb::new(map);
     let h0 = pdb.rec(0);
     let is_mobi = h0.get(16..20) == Some(b"MOBI");
-    let (mut title, mut author, mut boundary) = (String::new(), String::new(), None);
+    let (mut title, mut author, mut boundary, mut cover) = (String::new(), String::new(), None, None);
     let utf8 = u32b(h0, 28) == 65001;
     let dec = |d: &[u8]| if utf8 { String::from_utf8_lossy(d).into_owned() } else { cp1252(d) };
     if is_mobi {
@@ -333,6 +333,7 @@ pub fn open(map: Mmap) -> Result<Book, String> {
                 match ty {
                     100 => { if !author.is_empty() { author.push_str(", ") } author.push_str(&dec(v)) }
                     503 => title = dec(v),
+                    201 => cover = Some(u32b(v, 0)).filter(|c| *c != NONE).map(|c| format!("recindex:{}", c + 1)),
                     121 => boundary = Some(u32b(v, 0)).filter(|b| *b != NONE && *b != 0),
                     _ => {}
                 }
@@ -364,7 +365,7 @@ pub fn open(map: Mmap) -> Result<Book, String> {
     let mut toc = read_ncx(&m, used);
     if toc.is_empty() && m.kf8.is_none() { toc = guide_toc(&m) }
     let mut b = Book::new(Content::Reflow(Box::new(m)), weights);
-    (b.title, b.author, b.toc) = (unescape(&title).into_owned(), author, toc);
+    (b.title, b.author, b.toc, b.cover) = (unescape(&title).into_owned(), author, toc, cover);
     Ok(b)
 }
 

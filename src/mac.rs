@@ -18,14 +18,7 @@ pub fn rich_text_to_html(path: &Path) -> Option<String> {
 }
 
 fn svg(d: &[u8]) -> Option<Retained<NSImage>> {
-    // Inline SVG inherits its namespaces from the page; a standalone one must declare them.
-    let mut s = String::from_utf8_lossy(d).into_owned();
-    if !s.contains("xmlns=\"http://www.w3.org/2000/svg\"") && !s.contains("xmlns:svg") {
-        if let Some(i) = s.find("<svg") { s.insert_str(i + 4, " xmlns=\"http://www.w3.org/2000/svg\"") }
-    }
-    if s.contains("xlink:") && !s.contains("xmlns:xlink") {
-        if let Some(i) = s.find("<svg") { s.insert_str(i + 4, " xmlns:xlink=\"http://www.w3.org/1999/xlink\"") }
-    }
+    let s = crate::text::svg_source(d);
     let i = NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(s.as_bytes()))?;
     (i.size().width > 0.0 && i.size().height > 0.0).then_some(i)
 }

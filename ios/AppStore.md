@@ -4,11 +4,11 @@ Text for App Store Connect. Limits: name and subtitle 30 characters, promotional
 
 | Field | Text |
 |---|---|
-| Name | Bookstacker |
-| Subtitle | Fast, private ebook reader |
+| Name | Bookstacker: Ebook Reader (another developer holds plain "Bookstacker"; under the icon it is still Bookstacker) |
+| Subtitle | EPUB, MOBI, PDF and comics |
 | Category | Books; second category Productivity |
 | Price | Free |
-| Keywords | epub,mobi,pdf,comic,cbz,fb2,reader,ebook,azw3,offline,book,markdown,library,no ads,open source |
+| Keywords | cbz,fb2,azw3,offline,private,fast,book,novel,markdown,library,page flip,no ads,open source,reading |
 | Support URL | https://github.com/nocluetoday/rectoverso/issues |
 | Marketing URL | https://github.com/nocluetoday/rectoverso |
 | Privacy policy URL | https://github.com/nocluetoday/rectoverso/blob/main/PRIVACY.md |
@@ -31,11 +31,10 @@ READS YOUR FILES
 • Add books from the Files app, or share them from Mail, Safari and other apps
 
 COMFORTABLE
-• Ten typefaces, any text size, and three line spacings
+• Ten typefaces, text from small to very large, and three line spacings
 • Paper, white, sepia and dark pages, or match your device
 • Page flip, slide, or no animation
 • Two facing pages on iPad in landscape
-• Works with VoiceOver and with a keyboard
 
 EASY TO FIND YOUR PLACE
 • Remembers where you were in every book
@@ -50,7 +49,7 @@ Books with copy protection, including most books bought from Kindle and Apple Bo
 
 ## Screenshots
 
-In `ios/screenshots`, numbered in display order: iPhone 6.9-inch (1320 × 2868) and iPad 13-inch (2752 × 2064). The books shown are in the public domain, with covers drawn for this purpose.
+In `ios/screenshots`, numbered in display order: iPhone 6.9-inch (1320 × 2868), the same pictures at the 6.3-inch size that Apple requires (1206 × 2622, in `medium`) and iPad 13-inch (2752 × 2064). The books shown are in the public domain, with covers drawn for this purpose.
 
 ## What's new (1.0)
 

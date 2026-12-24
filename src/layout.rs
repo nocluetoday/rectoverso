@@ -16,15 +16,28 @@ pub struct Cfg {
     pub font: String, pub size: f64, pub leading: f64, pub justify: bool, pub theme: Theme,
     /// One page, in points, and pixels per point.
     pub w: f64, pub h: f64, pub scale: f64,
+    /// Space above and below the text. The page number sits in the lower one.
+    pub top: f64, pub bottom: f64,
+}
+
+/// Built-in color themes. 0 follows the system.
+pub fn theme(i: usize, system_dark: bool) -> Theme {
+    match i {
+        2 => Theme { bg: [1.0; 3], fg: [0.07; 3], dim: [0.55; 3], link: [0.1, 0.35, 0.7], dark: false },
+        3 => Theme { bg: [0.957, 0.922, 0.847], fg: [0.24, 0.18, 0.12], dim: [0.57, 0.49, 0.39], link: [0.5, 0.27, 0.1], dark: false },
+        4 => Theme { bg: [0.095, 0.095, 0.105], fg: [0.8, 0.79, 0.77], dim: [0.45, 0.45, 0.46], link: [0.52, 0.69, 0.9], dark: true },
+        0 if system_dark => theme(4, true),
+        _ => Theme { bg: [0.985, 0.98, 0.965], fg: [0.11, 0.1, 0.09], dim: [0.55, 0.53, 0.5], link: [0.16, 0.36, 0.6], dark: false },
+    }
 }
 
 impl Cfg {
     pub const TOP: f64 = 44.0;
     pub const BOTTOM: f64 = 46.0;
     /// Text column: comfortable margins, and never wider than is easy to read.
-    pub fn col(&self) -> f64 { (self.w - (self.w * 0.16).clamp(48.0, 180.0)).min(self.size * 38.0).max(80.0).floor() }
+    pub fn col(&self) -> f64 { (self.w - if cfg!(target_os = "ios") && self.w < 500.0 { 44.0 } else { (self.w * 0.16).clamp(48.0, 180.0) }).min(self.size * 38.0).max(80.0).floor() }
     pub fn left(&self) -> f64 { ((self.w - self.col()) / 2.0).floor() }
-    pub fn text_h(&self) -> f64 { (self.h - Self::TOP - Self::BOTTOM).max(80.0) }
+    pub fn text_h(&self) -> f64 { (self.h - self.top - self.bottom).max(80.0) }
 }
 
 pub enum Item {

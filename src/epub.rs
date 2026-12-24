@@ -94,7 +94,7 @@ fn open(store: Store) -> Result<Book, String> {
 
     let (mut title, mut author, mut lang) = (String::new(), String::new(), String::new());
     let (mut items, mut spine, mut ncx, mut rtl) = (HashMap::new(), vec![], None, false);
-    let mut text_for = "";
+    let (mut text_for, mut cover) = ("", None);
     for tok in (Tokenizer { s: &opf, pos: 0 }) {
         match tok {
             Token::Text(s, _) => {
@@ -117,6 +117,8 @@ fn open(store: Store) -> Result<Book, String> {
                         items.insert(id, Item { href: join(&opf_path, &percent_decode(&h)),
                             media: t.attr("media-type").unwrap_or_default(), props: t.attr("properties").unwrap_or_default() });
                     },
+                    // EPUB 2 names the cover this way; EPUB 3 marks the item itself.
+                    "meta" if t.attr("name").as_deref() == Some("cover") => cover = t.attr("content"),
                     "spine" => { ncx = t.attr("toc"); rtl = t.attr("page-progression-direction").as_deref() == Some("rtl") }
                     "itemref" => spine.extend(t.attr("idref")),
                     _ => {}
@@ -134,12 +136,14 @@ fn open(store: Store) -> Result<Book, String> {
     let weights = paths.iter().map(|p| if is_image(p) { 500 } else { store.size(p) }).collect();
     let src = Epub { store, paths, index };
 
+    let cover = items.values().find(|i| i.props.split_whitespace().any(|p| p == "cover-image")).or_else(|| items.get(&cover?))
+        .filter(|i| i.media.starts_with("image/")).map(|i| format!("/{}", i.href));
     let nav = items.values().find(|i| i.props.split_whitespace().any(|p| p == "nav")).map(|i| i.href.clone());
     let ncx = ncx.and_then(|i| items.get(&i)).or_else(|| items.values().find(|i| i.media.contains("dtbncx"))).map(|i| i.href.clone());
     let mut toc = ncx.map_or(vec![], |p| read_ncx(&src, &p));
     if toc.is_empty() { toc = nav.map_or(vec![], |p| read_nav(&src, &p)) }
     let mut b = Book::new(Content::Reflow(Box::new(src)), weights);
-    (b.title, b.author, b.rtl, b.toc) = (title, author, rtl, toc);
+    (b.title, b.author, b.rtl, b.toc, b.cover) = (title, author, rtl, toc, cover);
     if !lang.is_empty() { b.lang = lang }
     Ok(b)
 }

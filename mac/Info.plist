@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Rectoverso</string>
-<key>CFBundleDisplayName</key><string>Rectoverso</string>
-<key>CFBundleIdentifier</key><string>io.github.nocluetoday.rectoverso</string>
-<key>CFBundleExecutable</key><string>rectoverso</string>
-<key>CFBundleIconFile</key><string>Rectoverso</string>
+<key>CFBundleName</key><string>Bookstacker</string>
+<key>CFBundleDisplayName</key><string>Bookstacker</string>
+<key>CFBundleIdentifier</key><string>io.github.nocluetoday.bookstacker</string>
+<key>CFBundleExecutable</key><string>bookstacker</string>
+<key>CFBundleIconFile</key><string>Bookstacker</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -15,15 +15,15 @@
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>CFBundleDocumentTypes</key><array>
 <dict><key>CFBundleTypeName</key><string>EPUB book</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>org.idpf.epub-container</string><string>org.idpf.epub-folder</string></array></dict>
-<dict><key>CFBundleTypeName</key><string>Kindle book</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>io.github.nocluetoday.rectoverso.mobi</string><string>org.mobipocket.mobi</string></array></dict>
-<dict><key>CFBundleTypeName</key><string>FictionBook</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>io.github.nocluetoday.rectoverso.fb2</string></array></dict>
-<dict><key>CFBundleTypeName</key><string>Comic book</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>io.github.nocluetoday.rectoverso.comic</string></array></dict>
+<dict><key>CFBundleTypeName</key><string>Kindle book</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>io.github.nocluetoday.bookstacker.mobi</string><string>org.mobipocket.mobi</string></array></dict>
+<dict><key>CFBundleTypeName</key><string>FictionBook</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>io.github.nocluetoday.bookstacker.fb2</string></array></dict>
+<dict><key>CFBundleTypeName</key><string>Comic book</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>io.github.nocluetoday.bookstacker.comic</string></array></dict>
 <dict><key>CFBundleTypeName</key><string>PDF</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>com.adobe.pdf</string></array></dict>
 <dict><key>CFBundleTypeName</key><string>Document</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>public.plain-text</string><string>net.daringfireball.markdown</string><string>public.html</string><string>public.rtf</string><string>com.microsoft.word.doc</string><string>org.openxmlformats.wordprocessingml.document</string><string>org.oasis-open.opendocument.text</string></array></dict>
 </array>
 <key>UTImportedTypeDeclarations</key><array>
-<dict><key>UTTypeIdentifier</key><string>io.github.nocluetoday.rectoverso.mobi</string><key>UTTypeDescription</key><string>Kindle book</string><key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mobi</string><string>azw</string><string>azw3</string><string>prc</string><string>kf8</string></array></dict></dict>
-<dict><key>UTTypeIdentifier</key><string>io.github.nocluetoday.rectoverso.fb2</string><key>UTTypeDescription</key><string>FictionBook</string><key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>fb2</string></array></dict></dict>
-<dict><key>UTTypeIdentifier</key><string>io.github.nocluetoday.rectoverso.comic</string><key>UTTypeDescription</key><string>Comic book</string><key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cbz</string><string>cbr</string><string>cb7</string><string>cbt</string></array></dict></dict>
+<dict><key>UTTypeIdentifier</key><string>io.github.nocluetoday.bookstacker.mobi</string><key>UTTypeDescription</key><string>Kindle book</string><key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mobi</string><string>azw</string><string>azw3</string><string>prc</string><string>kf8</string></array></dict></dict>
+<dict><key>UTTypeIdentifier</key><string>io.github.nocluetoday.bookstacker.fb2</string><key>UTTypeDescription</key><string>FictionBook</string><key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>fb2</string></array></dict></dict>
+<dict><key>UTTypeIdentifier</key><string>io.github.nocluetoday.bookstacker.comic</string><key>UTTypeDescription</key><string>Comic book</string><key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cbz</string><string>cbr</string><string>cb7</string><string>cbt</string></array></dict></dict>
 </array>
 </dict></plist>

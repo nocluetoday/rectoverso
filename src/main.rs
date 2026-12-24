@@ -1,4 +1,4 @@
-mod app; mod book; mod css; mod engine; mod entities; mod epub; mod html; mod layout; mod mac; mod mobi; mod other; mod pdf; mod selftest; mod state; mod text; mod zip;
+use bookstacker::{app, mac, selftest};
 
 fn main() {
     let mut a = std::env::args_os().skip(1);

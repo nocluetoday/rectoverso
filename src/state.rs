@@ -21,12 +21,19 @@ impl Default for State {
 }
 
 fn file() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("RECTOVERSO_STATE") { return Some(p.into()) }
-    Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/Rectoverso/state.txt"))
+    if let Some(p) = std::env::var_os("BOOKSTACKER_STATE") { return Some(p.into()) }
+    support("Bookstacker")
+}
+fn support(app: &str) -> Option<PathBuf> { Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support").join(app).join("state.txt")) }
+
+/// Version 0.1 was called Rectoverso. Its settings and places carry over the first time.
+fn saved() -> Option<String> {
+    let read = |f: PathBuf| std::fs::read_to_string(f).ok();
+    file().and_then(read).or_else(|| if std::env::var_os("BOOKSTACKER_STATE").is_some() { None } else { support("Rectoverso").and_then(read) })
 }
 
 impl State {
-    pub fn load() -> State { file().and_then(|f| std::fs::read_to_string(f).ok()).map_or_else(State::default, |s| State::parse(&s)) }
+    pub fn load() -> State { saved().map_or_else(State::default, |s| State::parse(&s)) }
 
     pub fn parse(s: &str) -> State {
         let mut st = State::default();

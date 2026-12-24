@@ -22,7 +22,7 @@ import SwiftUI
             let v = PageView(b, library.look, at: (r?.sec ?? 0, r?.off ?? 0))
             v.moved = { [weak self, weak library, weak v] in
                 guard let self, let library, let v, let e = v.engine else { return }
-                progress = e.progress(v.loc)
+                progress = e.progress(v.last)
                 // Until the contents are read, asking for the chapter would wait for them here.
                 if contents != nil { chapter = e.chapter(v.loc) }
                 canGoBack = !v.history.isEmpty
@@ -33,7 +33,8 @@ import SwiftUI
             v.tappedMiddle = middle
             page = v
             contents = await Task.detached { b.contents() }.value
-            v.moved()
+            // The book may have been closed meanwhile.
+            if !Task.isCancelled { v.moved() }
         }
     }
 

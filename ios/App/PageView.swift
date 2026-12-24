@@ -126,6 +126,9 @@ final class PageView: UIView, UIGestureRecognizerDelegate {
 
     private var animates: Bool { look.turn != .none && !UIAccessibility.isReduceMotionEnabled }
 
+    /// The last page on screen: the right one of two.
+    var last: RvLoc { double ? engine?.next(loc) ?? loc : loc }
+
     private func arrive(_ l: RvLoc) {
         loc = l
         hit = nil

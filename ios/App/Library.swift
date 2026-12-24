@@ -100,9 +100,10 @@ struct Item: Identifiable, Hashable { let name: String; var id: String { name } 
         let scoped = u.startAccessingSecurityScopedResource()
         defer { if scoped { u.stopAccessingSecurityScopedResource() } }
         // Files handed over by other apps arrive as copies in an inbox. They are not needed afterwards, even when refused.
-        defer { if u.path.contains("/Documents/Inbox/") { try? fm.removeItem(at: u) } }
+        let folder = u.deletingLastPathComponent().resolvingSymlinksInPath().path
+        defer { if folder == docs.appending(path: "Inbox").resolvingSymlinksInPath().path { try? fm.removeItem(at: u) } }
         // Opened in place from our own folder: nothing to copy.
-        if u.deletingLastPathComponent().resolvingSymlinksInPath() == docs.resolvingSymlinksInPath() { return u.lastPathComponent }
+        if folder == docs.resolvingSymlinksInPath().path { return u.lastPathComponent }
         guard extensions.contains(u.pathExtension.lowercased()) else { throw Failure(errorDescription: "Bookstacker on iPhone and iPad cannot open this kind of file.") }
         var name = u.lastPathComponent, n = 2, problem: NSError?, result: Result<Void, Error> = .success(())
         NSFileCoordinator().coordinate(readingItemAt: u, options: .withoutChanges, error: &problem) { src in
@@ -140,8 +141,12 @@ struct Item: Identifiable, Hashable { let name: String; var id: String { name } 
         let known = records[i.name]?.title.isEmpty == false
         let r = await Task.detached(priority: .utility) { [url = Self.url(i)] () -> (UIImage?, String, String)? in
             let f = Self.coverFile(i)
-            if known, let d = try? Data(contentsOf: f) { return (UIImage(data: d), "", "") }
-            guard let b = try? Book(url) else { return nil }
+            // One or two bytes count the tries that never finished. A book that ends the app must not do so at every start.
+            let old = try? Data(contentsOf: f), tries = old.map { (1...2).contains($0.count) ? $0.count : 0 } ?? 0
+            if tries == 2 { return (nil, "", "") }
+            if known, tries == 0, let old { return (UIImage(data: old), "", "") }
+            try? Data(count: tries + 1).write(to: f)
+            guard let b = try? Book(url) else { try? FileManager.default.removeItem(at: f); return nil }
             let c = b.cover(600).map { UIImage(cgImage: $0) }
             // An empty file records that there is no cover.
             try? (c?.jpegData(compressionQuality: 0.8) ?? Data()).write(to: f)

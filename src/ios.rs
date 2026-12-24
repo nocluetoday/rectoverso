@@ -120,7 +120,7 @@ impl RvBook {
 }
 
 fn svg(d: &[u8]) -> Option<resvg::usvg::Tree> {
-    use resvg::usvg::{FontdbResolver, Options, Resolvers, Tree, fontdb::Database};
+    use resvg::usvg::{FontdbResolver, ImageHrefResolver, Options, Resolvers, Tree, fontdb::Database};
     // Fonts load only if a picture holds text.
     static FONTS: LazyLock<FontdbResolver> = LazyLock::new(|| FontdbResolver::new(|| {
         let mut db = Database::new();
@@ -134,7 +134,9 @@ fn svg(d: &[u8]) -> Option<resvg::usvg::Tree> {
         db
     }));
     let s = crate::text::svg_source(d);
-    let r = Resolvers { font: &*FONTS, ..Default::default() };
+    // A picture may embed other pictures, but must not name files on the device.
+    let images = ImageHrefResolver { resolve_string: Box::new(|_, _, _| None), ..Default::default() };
+    let r = Resolvers { font: &*FONTS, image_href: images };
     guard(None, || Tree::from_str(&s, &Options::default(), &r).ok())
 }
 pub fn svg_size(d: &[u8]) -> Option<(f64, f64)> { svg(d).map(|t| (t.size().width() as f64, t.size().height() as f64)) }

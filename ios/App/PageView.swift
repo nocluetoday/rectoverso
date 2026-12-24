@@ -9,7 +9,9 @@ final class PageView: UIView, UIGestureRecognizerDelegate {
     /// The exact position being read. Survives rotation and font changes, unlike a page number.
     private(set) var anchor: (sec: Int, off: UInt32)
     private(set) var history: [(sec: Int, off: UInt32)] = []
-    private(set) var hit: RvPos?
+    private(set) var hit: RvPos? { didSet { search += 1 } }
+    /// Counts searches, and everything that makes a running one out of date.
+    private var search = 0
     var moved: () -> Void = {}
     var tappedMiddle: () -> Void = {}
 
@@ -360,10 +362,13 @@ final class PageView: UIView, UIGestureRecognizerDelegate {
         var from = hit.map { ($0.sec, $0.off) } ?? (loc.sec, engine.off(loc))
         // Start just before this page, so that matches at its very top count.
         if hit == nil, forward { from = from.1 > 0 ? (from.0, from.1 - 1) : ((from.0 > 0 ? from.0 : book.sections) - 1, .max) }
+        search += 1
+        let mine = search
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let h = engine.find(query, from.0, from.1, forward: forward)
             DispatchQueue.main.async {
-                guard let self, self.engine === engine, let h else { return done(false) }
+                guard let self, self.engine === engine, self.search == mine else { return }
+                guard let h else { return done(false) }
                 if self.hit == nil { self.history.append(self.anchor) }
                 self.hit = h
                 if self.double, let n = engine.next(self.loc), let at = engine.locate(h.sec, h.off), n.sec == at.sec, n.page == at.page { self.show() } else { self.go(h.sec, h.off) }
@@ -371,7 +376,11 @@ final class PageView: UIView, UIGestureRecognizerDelegate {
             }
         }
     }
-    func clearHit() { if hit != nil { hit = nil; show() } }
+    func clearHit() {
+        let had = hit != nil
+        hit = nil
+        if had { show() }
+    }
 
     // MARK: Keyboard and VoiceOver
 

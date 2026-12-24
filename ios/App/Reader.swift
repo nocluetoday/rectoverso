@@ -23,7 +23,8 @@ import SwiftUI
             v.moved = { [weak self, weak library, weak v] in
                 guard let self, let library, let v, let e = v.engine else { return }
                 progress = e.progress(v.loc)
-                chapter = e.chapter(v.loc)
+                // Until the contents are read, asking for the chapter would wait for them here.
+                if contents != nil { chapter = e.chapter(v.loc) }
                 canGoBack = !v.history.isEmpty
                 library.update(item) { ($0.sec, $0.off, $0.progress) = (v.anchor.sec, v.anchor.off, self.progress) }
                 stayAwake()

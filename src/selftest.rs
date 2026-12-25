@@ -27,7 +27,7 @@ pub fn run() {
                 continue;
             }
             let e = Engine::new(b.clone(), cfg(760.0, 900.0));
-            let (mut worst, mut pages, mut over) = ((0.0, 0), 0, 0);
+            let (mut worst, mut pages, mut over, mut twice) = ((0.0, 0), 0, 0, 0);
             for s in 0..b.weights.len() {
                 let t = Instant::now();
                 let l = e.laid(s);
@@ -37,9 +37,15 @@ pub fn run() {
                 // Every row must be on exactly one page, in order, and pages must not overflow.
                 let seen: Vec<u32> = l.pages.iter().flat_map(|p| p.rows.iter().map(|r| r.1)).collect();
                 assert!(seen.iter().copied().eq(0..l.rows.len() as u32), "rows lost in {p} section {s}");
+                // No text may be drawn on two lines.
+                let mut drawn: Vec<(i64, i64)> = l.rows.iter().flat_map(|r| &r.items).filter_map(|i| match i {
+                    Item::Line { line, base, .. } if *base >= 0 => { let r = unsafe { line.string_range() }; Some((base + r.location as i64, base + (r.location + r.length) as i64)) }
+                    _ => None }).collect();
+                drawn.sort();
+                twice += drawn.windows(2).filter(|w| w[1].0 + 1 < w[0].1).count();
                 over += l.pages.iter().filter(|p| p.rows.last().is_some_and(|r| r.0 + l.rows[r.1 as usize].h > e.cfg.text_h() + 1.0)).count();
             }
-            println!("ok open {open:.1} all {:.0} pages {pages} overfull {over} worst {:.1} ({} chars) | {}", ms(t), worst.0, worst.1, b.title);
+            println!("ok open {open:.1} all {:.0} pages {pages} overfull {over} twice {twice} worst {:.1} ({} chars) | {}", ms(t), worst.0, worst.1, b.title);
         },
     }
 }

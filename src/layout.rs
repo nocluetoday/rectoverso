@@ -309,6 +309,8 @@ impl<'a> Ctx<'a> {
                 let mut vis = end;
                 while vis > at && space(u[vis - 1]) { vis -= 1 }
                 let (mut line, origin) = match hyphen {
+                    // A blank line. Core Text takes a length of 0 to mean all the rest of the text.
+                    None if vis == at => (CTLine::with_attributed_string(&CFAttributedString::with_substring(None, Some(&s), range(at, 0)).unwrap()), b.off as i64 + at as i64),
                     None => (ts.line(range(at, vis - at)), b.off as i64),
                     Some(h) => {
                         let sub = CFAttributedString::with_substring(None, Some(&s), range(at, h - at)).unwrap();
@@ -438,4 +440,16 @@ pub fn lay_out(doc: Doc, cfg: &Cfg, lang: &str, measure: &Measure) -> Laid {
     };
     let pages = paginate(&rows, cfg.text_h());
     Laid { doc, rows, pages }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn blank_lines_do_not_repeat_the_text_after_them() {
+        let cfg = Cfg { font: "Georgia".into(), size: 19.0, leading: 1.45, justify: true, theme: theme(1, false), w: 440.0, h: 900.0, scale: 1.0, top: Cfg::TOP, bottom: Cfg::BOTTOM };
+        let doc = crate::html::parse("<p>one<br><br>two<br>three</p>", false, vec![], &|_| vec![]);
+        let l = lay_out(doc, &cfg, "en", &|_| None);
+        let glyphs: Vec<isize> = l.rows.iter().flat_map(|r| &r.items).filter_map(|i| match i { Item::Line { line, .. } => Some(unsafe { line.glyph_count() }), _ => None }).collect();
+        assert_eq!(glyphs, [3, 0, 3, 5]);
+    }
 }

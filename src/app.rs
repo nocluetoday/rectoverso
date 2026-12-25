@@ -21,6 +21,12 @@ const FONTS: &[&str] = &["Iowan Old Style", "Charter", "Georgia", "Palatino", "B
 const THEMES: &[&str] = &["Match System", "Paper", "White", "Sepia", "Dark"];
 const LEADINGS: &[(&str, f64)] = &[("Tight", 1.3), ("Normal", 1.45), ("Loose", 1.65)];
 const TURNS: &[&str] = &["Flip", "Slide", "None"];
+/// Places in the row of buttons, and the row's size.
+const BOOKS: usize = 0;
+const CONTENTS: usize = 1;
+const FIND: usize = 2;
+const LOOKS: usize = 3;
+const BAR: NSSize = NSSize::new(4.0 * 32.0 + 8.0, 28.0);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Asking { Find, Position }
@@ -38,6 +44,8 @@ pub struct Ivars {
     app: RefCell<App>, stage: Retained<CALayer>, left: Retained<CALayer>, right: Retained<CALayer>, spine: Retained<CAGradientLayer>,
     leaves: RefCell<Vec<Retained<CALayer>>>, flight: Cell<u32>, label: Retained<NSTextField>, field: Retained<NSSearchField>,
     swipe: Cell<(f64, bool)>, wheel: Cell<Option<Instant>>, size: Cell<NSSize>,
+    /// Books, contents, find and appearance. They sit in the title bar, or on the page in full screen.
+    bar: Retained<NSView>, buttons: Vec<Retained<NSButton>>, holder: Retained<NSView>,
 }
 
 define_class!(
@@ -105,6 +113,10 @@ define_class!(
             if let Some(p) = p { self.open(Path::new(&p)) }
         }
         #[unsafe(method(bookstackerContents:))] fn a_contents(&self, _: Option<&AnyObject>) { self.show_contents() }
+        #[unsafe(method(bookstackerBooks:))] fn a_books(&self, _: Option<&AnyObject>) { self.show_books() }
+        #[unsafe(method(bookstackerLooks:))] fn a_looks(&self, _: Option<&AnyObject>) { let m = NSMenu::new(self.mtm()); looks(self.mtm(), &m); self.drop_down(&m, None, LOOKS) }
+        #[unsafe(method(bookstackerFull:))] fn a_full(&self, _: &NSNotification) { self.place_bar(true) }
+        #[unsafe(method(bookstackerWindowed:))] fn a_windowed(&self, _: &NSNotification) { self.place_bar(false) }
         #[unsafe(method(bookstackerGo:))]
         fn a_go(&self, i: &NSMenuItem) {
             let t = self.ivars().app.borrow().toc.get(i.tag() as usize).cloned();
@@ -181,7 +193,26 @@ impl View {
         let field = NSSearchField::initWithFrame(NSSearchField::alloc(mtm), rect(0.0, 0.0, 260.0, 28.0));
         field.setHidden(true);
         field.setSendsWholeSearchString(true);
+        let bar = NSView::initWithFrame(NSView::alloc(mtm), rect(0.0, 0.0, BAR.width, BAR.height));
+        let holder = NSView::initWithFrame(NSView::alloc(mtm), rect(0.0, 0.0, BAR.width, BAR.height));
+        let buttons: Vec<_> = [("folder", "Books", sel!(bookstackerBooks:)), ("list.bullet", "Contents", sel!(bookstackerContents:)), ("magnifyingglass", "Find", sel!(bookstackerFind:)), ("textformat.size", "Appearance", sel!(bookstackerLooks:))]
+            .into_iter().enumerate().map(|(i, (icon, name, act))| {
+                let b = NSButton::initWithFrame(NSButton::alloc(mtm), rect(i as f64 * 32.0, 0.0, 32.0, BAR.height));
+                let name = NSString::from_str(name);
+                b.setTitle(&name);
+                if let Some(m) = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(icon), Some(&name)) { b.setImage(Some(&m)); b.setImagePosition(NSCellImagePosition::ImageOnly) }
+                b.setBordered(false);
+                b.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+                b.setToolTip(Some(&name));
+                // Keys must keep turning pages after a click here.
+                b.setRefusesFirstResponder(true);
+                unsafe { b.setAction(Some(act)) };
+                bar.addSubview(&b);
+                b
+            }).collect();
+        holder.addSubview(&bar);
         let this = View::alloc(mtm).set_ivars(Ivars {
+            bar, buttons, holder,
             app: RefCell::new(app), stage: CALayer::new(), left: CALayer::new(), right: CALayer::new(), spine: CAGradientLayer::new(),
             leaves: RefCell::default(), flight: Cell::new(0), label, field, swipe: Cell::new((0.0, false)), wheel: Cell::new(None),
             size: Cell::new(frame.size),
@@ -203,9 +234,46 @@ impl View {
             iv.field.setTarget(Some(&v));
             iv.field.setAction(Some(sel!(bookstackerField:)));
             iv.field.setDelegate(Some(ProtocolObject::from_ref(&*v)));
+            for b in &iv.buttons { b.setTarget(Some(&v)) }
             v.registerForDraggedTypes(&NSArray::from_slice(&[NSPasteboardTypeFileURL]));
         }
         v
+    }
+
+    /// Puts the buttons in the window's title bar.
+    fn attach(&self, win: &NSWindow) {
+        let c = NSTitlebarAccessoryViewController::new(self.mtm());
+        c.setView(&self.ivars().holder);
+        c.setLayoutAttribute(NSLayoutAttribute::Right);
+        win.addTitlebarAccessoryViewController(&c);
+        let n = NSNotificationCenter::defaultCenter();
+        unsafe {
+            n.addObserver_selector_name_object(self, sel!(bookstackerFull:), Some(NSWindowDidEnterFullScreenNotification), Some(win));
+            n.addObserver_selector_name_object(self, sel!(bookstackerWindowed:), Some(NSWindowWillExitFullScreenNotification), Some(win));
+        }
+    }
+
+    /// Full screen hides the title bar, so there the buttons go in the page's top margin.
+    fn place_bar(&self, full: bool) {
+        let (iv, s) = (self.ivars(), self.ivars().size.get());
+        iv.bar.setAutoresizingMask(if full { NSAutoresizingMaskOptions::ViewMinXMargin | NSAutoresizingMaskOptions::ViewMinYMargin } else { NSAutoresizingMaskOptions::empty() });
+        if full { self.addSubview(&iv.bar); iv.bar.setFrameOrigin(NSPoint::new(s.width - BAR.width - 12.0, s.height - BAR.height - 8.0)) }
+        else { iv.holder.addSubview(&iv.bar); iv.bar.setFrameOrigin(NSPoint::new(0.0, 0.0)) }
+    }
+
+    /// Opens a menu below one of the buttons.
+    fn drop_down(&self, m: &NSMenu, at: Option<&NSMenuItem>, button: usize) {
+        let b = &self.ivars().buttons[button];
+        m.popUpMenuPositioningItem_atLocation_inView(at, NSPoint::new(0.0, if b.isFlipped() { BAR.height + 4.0 } else { -4.0 }), Some(b));
+    }
+
+    fn show_books(&self) {
+        let mtm = self.mtm();
+        let m = NSMenu::new(mtm);
+        m.addItem(&item(mtm, "Open\u{2026}", Some(sel!(bookstackerOpen:)), "o", 0));
+        m.addItem(&NSMenuItem::separatorItem(mtm));
+        self.list_recents(&m);
+        self.drop_down(&m, None, BOOKS);
     }
 
     /// Whether a menu item applies now; also sets its check mark.
@@ -264,6 +332,8 @@ impl View {
         });
         iv.field.setFrame(rect(s.width - 280.0, s.height - 66.0, 260.0, 28.0));
         iv.label.setFrame(rect(40.0, s.height / 2.0 - 60.0, (s.width - 80.0).max(10.0), 120.0));
+        iv.buttons[CONTENTS].setEnabled(a.book.is_some());
+        iv.buttons[FIND].setEnabled(a.book.as_ref().is_some_and(|b| !b.fixed()));
         let Some(book) = a.book.clone() else { return };
         let cfg = Cfg { font: a.st.font.clone(), size: a.st.size, leading: a.st.leading, justify: a.st.justify, theme: th, w: pw, h: s.height, scale: win.backingScaleFactor(), top: Cfg::TOP, bottom: Cfg::BOTTOM };
         if a.eng.as_ref().is_none_or(|e| e.cfg != cfg || !Arc::ptr_eq(&e.book, &book)) { a.eng = Some(Arc::new(Engine::new(book, cfg))) }
@@ -528,8 +598,8 @@ impl View {
             }
             if a.toc.is_empty() { menu.addItem(&item(mtm, "This book has no contents list", None, "", 0)) }
         }
-        let s = self.ivars().size.get();
-        menu.popUpMenuPositioningItem_atLocation_inView(current.as_deref(), NSPoint::new(40.0, s.height - 60.0), Some(self));
+        // A long list opens at the current chapter; a short one shows from the top.
+        self.drop_down(&menu, current.as_deref().filter(|_| here > Some(20)), CONTENTS);
     }
 
     fn ask(&self, what: Asking) {
@@ -674,7 +744,10 @@ impl View {
         let Some(m) = NSApplication::sharedApplication(mtm).mainMenu().and_then(|m| m.itemWithTag(7)).and_then(|i| i.submenu())
             .and_then(|m| m.itemWithTag(8)).and_then(|i| i.submenu()) else { return };
         m.removeAllItems();
-        for (i, p) in self.ivars().app.borrow().st.places.iter().take(15).enumerate() { m.addItem(&item(mtm, &p.title, Some(sel!(bookstackerRecent:)), "", i)) }
+        self.list_recents(&m);
+    }
+    fn list_recents(&self, m: &NSMenu) {
+        for (i, p) in self.ivars().app.borrow().st.places.iter().take(15).enumerate() { m.addItem(&item(self.mtm(), &p.title, Some(sel!(bookstackerRecent:)), "", i)) }
     }
 }
 
@@ -696,25 +769,50 @@ fn item(mtm: MainThreadMarker, title: &str, a: Option<Sel>, key: &str, tag: usiz
     i
 }
 
-fn menus(mtm: MainThreadMarker) -> Retained<NSMenu> {
-    let bar = NSMenu::new(mtm);
-    let sub = |parent: &NSMenu, title: &str, tag: usize| {
-        let i = item(mtm, title, None, "", tag);
-        let m = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(title));
-        i.setSubmenu(Some(&m));
-        parent.addItem(&i);
-        m
-    };
-    let add = |m: &NSMenu, title: &str, a: Sel, key: &str| { let i = item(mtm, title, Some(a), key, 0); m.addItem(&i); i };
-    let line = |m: &NSMenu| m.addItem(&NSMenuItem::separatorItem(mtm));
-    let choice = |m: &NSMenu, title: &str, a: Sel, names: &mut dyn Iterator<Item = &str>| {
-        let s = sub(m, title, 0);
+fn sub(mtm: MainThreadMarker, parent: &NSMenu, title: &str, tag: usize) -> Retained<NSMenu> {
+    let i = item(mtm, title, None, "", tag);
+    let m = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(title));
+    i.setSubmenu(Some(&m));
+    parent.addItem(&i);
+    m
+}
+
+/// How pages look: in the View menu and under the appearance button.
+fn looks(mtm: MainThreadMarker, m: &NSMenu) {
+    let add = |title: &str, a: Sel, key: &str| { let i = item(mtm, title, Some(a), key, 0); m.addItem(&i); i };
+    let line = || m.addItem(&NSMenuItem::separatorItem(mtm));
+    let choice = |title: &str, a: Sel, names: &mut dyn Iterator<Item = &str>| {
+        let s = sub(mtm, m, title, 0);
         for (i, n) in names.enumerate() { s.addItem(&item(mtm, n, Some(a), "", i)) }
     };
+    add("Bigger Text", sel!(bookstackerBigger:), "+");
+    // The same key without Shift.
+    let i = add("Bigger Text", sel!(bookstackerBigger:), "=");
+    i.setHidden(true);
+    i.setAllowsKeyEquivalentWhenHidden(true);
+    add("Smaller Text", sel!(bookstackerSmaller:), "-");
+    add("Default Size", sel!(bookstackerActual:), "0");
+    line();
+    choice("Font", sel!(bookstackerFont:), &mut FONTS.iter().copied());
+    choice("Line Spacing", sel!(bookstackerLeading:), &mut LEADINGS.iter().map(|l| l.0));
+    choice("Theme", sel!(bookstackerTheme:), &mut THEMES.iter().copied());
+    choice("Page Turn", sel!(bookstackerTurn:), &mut TURNS.iter().copied());
+    line();
+    add("Two Pages in Wide Windows", sel!(bookstackerSpread:), "2");
+    add("Justify Text", sel!(bookstackerJustify:), "j");
+}
+
+fn menus(mtm: MainThreadMarker) -> Retained<NSMenu> {
+    let bar = NSMenu::new(mtm);
+    let sub = |parent: &NSMenu, title: &str, tag: usize| sub(mtm, parent, title, tag);
+    let add = |m: &NSMenu, title: &str, a: Sel, key: &str| { let i = item(mtm, title, Some(a), key, 0); m.addItem(&i); i };
+    let line = |m: &NSMenu| m.addItem(&NSMenuItem::separatorItem(mtm));
     let (cmd, opt, shift) = (NSEventModifierFlags::Command, NSEventModifierFlags::Option, NSEventModifierFlags::Shift);
 
     let m = sub(&bar, "Bookstacker", 0);
     add(&m, "About Bookstacker", sel!(orderFrontStandardAboutPanel:), "");
+    line(&m);
+    add(&m, "Settings\u{2026}", sel!(bookstackerLooks:), ",");
     line(&m);
     add(&m, "Hide Bookstacker", sel!(hide:), "h");
     add(&m, "Hide Others", sel!(hideOtherApplications:), "h").setKeyEquivalentModifierMask(cmd | opt);
@@ -738,21 +836,7 @@ fn menus(mtm: MainThreadMarker) -> Retained<NSMenu> {
     add(&m, "Find Previous", sel!(bookstackerFindPrevious:), "g").setKeyEquivalentModifierMask(cmd | shift);
 
     let m = sub(&bar, "View", 0);
-    add(&m, "Bigger Text", sel!(bookstackerBigger:), "+");
-    // The same key without Shift.
-    let i = add(&m, "Bigger Text", sel!(bookstackerBigger:), "=");
-    i.setHidden(true);
-    i.setAllowsKeyEquivalentWhenHidden(true);
-    add(&m, "Smaller Text", sel!(bookstackerSmaller:), "-");
-    add(&m, "Default Size", sel!(bookstackerActual:), "0");
-    line(&m);
-    choice(&m, "Font", sel!(bookstackerFont:), &mut FONTS.iter().copied());
-    choice(&m, "Line Spacing", sel!(bookstackerLeading:), &mut LEADINGS.iter().map(|l| l.0));
-    choice(&m, "Theme", sel!(bookstackerTheme:), &mut THEMES.iter().copied());
-    choice(&m, "Page Turn", sel!(bookstackerTurn:), &mut TURNS.iter().copied());
-    line(&m);
-    add(&m, "Two Pages in Wide Windows", sel!(bookstackerSpread:), "2");
-    add(&m, "Justify Text", sel!(bookstackerJustify:), "j");
+    looks(mtm, &m);
     line(&m);
     add(&m, "Enter Full Screen", sel!(toggleFullScreen:), "f").setKeyEquivalentModifierMask(cmd | NSEventModifierFlags::Control);
 
@@ -828,8 +912,11 @@ impl Delegate {
         win.center();
         win.setFrameAutosaveName(&NSString::from_str("Main"));
         let view = View::new(mtm, win.contentRectForFrameRect(win.frame()), st);
-        win.setContentView(Some(&view));
+        // Replacing the window's own content view would put the page over the title bar and its buttons.
+        view.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+        if let Some(c) = win.contentView() { view.setFrame(c.bounds()); c.addSubview(&view) }
         win.makeFirstResponder(Some(&view));
+        view.attach(&win);
         mark("window");
         view.dress();
         view.message("Drop a book here, or press \u{2318}O");

@@ -45,7 +45,7 @@ Bookstacker uses its own fonts and layout, so books with elaborate publisher des
 | Text size | ⌘+, ⌘−, ⌘0 |
 | One or two pages | ⌘2 |
 
-Fonts, line spacing, themes and page turn effects are in the View menu.
+The buttons at the top right of the window open books, the contents list, search and the appearance settings, in full screen too. ⌘, also opens the appearance settings, and the View menu has them as well.
 
 ## iPhone and iPad
 
